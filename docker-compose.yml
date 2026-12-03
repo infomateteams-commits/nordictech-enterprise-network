@@ -1,0 +1,193 @@
+name: nordictech
+
+services:
+  router:
+    image: alpine:3.22
+    container_name: nt-router
+    hostname: router
+    command: ["sh", "/start-router.sh"]
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.rp_filter: "0"
+      net.ipv4.conf.default.rp_filter: "0"
+    volumes:
+      - ./scripts/router/start-router.sh:/start-router.sh:ro
+      - ./configs/router/firewall.nft:/etc/nftables.conf:ro
+    networks:
+      it_net:
+        ipv4_address: 192.168.10.254
+      office_net:
+        ipv4_address: 192.168.20.254
+      guest_net:
+        ipv4_address: 192.168.30.254
+    restart: unless-stopped
+
+  pc1:
+    image: alpine:3.22
+    container_name: nt-pc1
+    hostname: pc1
+    command: >
+      sh -c 'apk add --no-cache iproute2 iputils curl openssh-client &&
+      ip route replace default via 192.168.10.254 &&
+      sleep infinity'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      it_net:
+        ipv4_address: 192.168.10.10
+    restart: unless-stopped
+
+  pc2:
+    image: alpine:3.22
+    container_name: nt-pc2
+    hostname: pc2
+    command: >
+      sh -c 'apk add --no-cache iproute2 iputils curl openssh-client &&
+      ip route replace default via 192.168.10.254 &&
+      sleep infinity'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      it_net:
+        ipv4_address: 192.168.10.11
+    restart: unless-stopped
+
+  pc3:
+    image: alpine:3.22
+    container_name: nt-pc3
+    hostname: pc3
+    command: >
+      sh -c 'apk add --no-cache iproute2 iputils curl openssh-client &&
+      ip route replace default via 192.168.20.254 &&
+      sleep infinity'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      office_net:
+        ipv4_address: 192.168.20.10
+    restart: unless-stopped
+
+  pc4:
+    image: alpine:3.22
+    container_name: nt-pc4
+    hostname: pc4
+    command: >
+      sh -c 'apk add --no-cache iproute2 iputils curl openssh-client &&
+      ip route replace default via 192.168.20.254 &&
+      sleep infinity'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      office_net:
+        ipv4_address: 192.168.20.11
+    restart: unless-stopped
+
+  guest_pc:
+    image: alpine:3.22
+    container_name: nt-guest-pc
+    hostname: guest-pc
+    command: >
+      sh -c 'apk add --no-cache iproute2 iputils curl &&
+      ip route replace default via 192.168.30.254 &&
+      sleep infinity'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      guest_net:
+        ipv4_address: 192.168.30.10
+    restart: unless-stopped
+
+  webserver:
+    image: nginx:1.28-alpine
+    container_name: nt-webserver
+    hostname: webserver
+    command: >
+      sh -c 'apk add --no-cache iproute2 &&
+      ip route replace default via 192.168.20.254 &&
+      exec nginx -g "daemon off;"'
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    networks:
+      office_net:
+        ipv4_address: 192.168.20.100
+    restart: unless-stopped
+
+  fileserver:
+    image: alpine:3.22
+    cap_add:
+      - NET_ADMIN
+    container_name: nt-fileserver
+    hostname: fileserver
+    command: ["sh", "/start-fileserver.sh"]
+    volumes:
+      - company_data:/srv/company
+      - ./scripts/fileserver/start-fileserver.sh:/start-fileserver.sh:ro
+    networks:
+      office_net:
+        ipv4_address: 192.168.20.110
+    restart: unless-stopped
+
+  backupserver:
+    image: alpine:3.22
+    cap_add:
+      - NET_ADMIN
+    container_name: nt-backupserver
+    hostname: backupserver
+    command: ["sh", "/start-backup.sh"]
+    volumes:
+      - company_data:/data
+      - backup_data:/backup
+      - ./scripts/backup/start-backup.sh:/start-backup.sh:ro
+      - ./scripts/backup/backup.sh:/scripts/backup.sh:ro
+      - ./logs:/logs
+    networks:
+      office_net:
+        ipv4_address: 192.168.20.120
+    restart: unless-stopped
+
+networks:
+  it_net:
+    name: nordictech_it_net
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+    ipam:
+      config:
+        - subnet: 192.168.10.0/24
+          gateway: 192.168.10.1
+
+  office_net:
+    name: nordictech_office_net
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+    ipam:
+      config:
+        - subnet: 192.168.20.0/24
+          gateway: 192.168.20.1
+
+  guest_net:
+    name: nordictech_guest_net
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+    ipam:
+      config:
+        - subnet: 192.168.30.0/24
+          gateway: 192.168.30.1
+
+volumes:
+  company_data:
+    name: nordictech_company_data
+  backup_data:
+    name: nordictech_backup_data

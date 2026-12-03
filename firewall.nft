@@ -1,0 +1,36 @@
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority 0;
+        policy accept;
+    }
+
+    chain forward {
+        type filter hook forward priority 0;
+        policy drop;
+
+        # Permit replies to connections that were already allowed.
+        ct state established,related counter accept
+
+        # Rule 1: IT may initiate connections to the office network.
+        ip saddr 192.168.10.0/24 ip daddr 192.168.20.0/24 counter accept comment "IT-to-office"
+
+        # Rule 2: Office computers may not initiate connections to IT.
+        ip saddr 192.168.20.0/24 ip daddr 192.168.10.0/24 counter drop comment "Office-to-IT-block"
+
+        # Rule 3: Guests may not reach the IT network.
+        ip saddr 192.168.30.0/24 ip daddr 192.168.10.0/24 counter drop comment "Guest-to-IT-block"
+
+        # Rule 4: Guests may not reach the office network or its servers.
+        ip saddr 192.168.30.0/24 ip daddr 192.168.20.0/24 counter drop comment "Guest-to-office-block"
+
+        # Drop all other routed traffic by default.
+        counter drop
+    }
+
+    chain output {
+        type filter hook output priority 0;
+        policy accept;
+    }
+}
